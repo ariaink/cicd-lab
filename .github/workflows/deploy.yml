@@ -1,0 +1,57 @@
+# Lab 3: copy this file to .github/workflows/deploy.yml
+# First set Settings > Pages > Build and deployment > Source: GitHub Actions
+name: Deploy to staging
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  smoke-test:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the live page
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "${{ needs.deploy.outputs.url }}" | grep -q "Timetable"; then
+              echo "Smoke test passed: ${{ needs.deploy.outputs.url }}"; exit 0
+            fi
+            echo "Not live yet, waiting 10 s..."; sleep 10
+          done
+          echo "Smoke test failed"; exit 1
